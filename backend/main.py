@@ -680,11 +680,11 @@ async def websocket_endpoint(websocket: WebSocket):
 async def gemini_chat(request: GeminiRequest):
     """Chat with Gemini AI about option spreads"""
     try:
-        # Get Gemini API key from environment
-        gemini_api_key = os.getenv("GEMINI_API_KEY", "REDACTED_GEMINI_API_KEY")
-        
+        # Get Gemini API key from environment (never hardcode secrets)
+        gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
+
         if not gemini_api_key:
-            raise HTTPException(status_code=500, detail="Gemini API key not configured")
+            raise HTTPException(status_code=503, detail="Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env.")
         
         # Engineer the prompt to restrict responses to option spreads only
         engineered_prompt = f"""You are an expert AI assistant that specializes ONLY in financial option spreads (e.g., bull call spread, bear put spread, iron condor, butterfly spread, calendar spread, etc.). Your sole purpose is to answer questions clearly and concisely about these topics.

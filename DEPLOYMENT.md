@@ -73,21 +73,23 @@ At 3:00 PM IST the server tries Kotak when FYERS sign-in is missing or the FYERS
 In Render dashboard, add these environment variables:
 
 ```bash
-# Angel One API Configuration
-ANGEL_API_KEY=REDACTED_ANGEL_API_KEY
-ANGEL_SECRET_KEY=REDACTED_ANGEL_SECRET_KEY
-ANGEL_CLIENT_CODE=REDACTED_ANGEL_CLIENT_CODE
-ANGEL_PASSWORD=REDACTED_ANGEL_PIN
-ANGEL_TOTP_TOKEN=REDACTED_ANGEL_TOTP
+# Angel One API Configuration (values come from the broker dashboard)
+ANGEL_API_KEY=your_angel_api_key
+ANGEL_SECRET_KEY=your_angel_secret_key
+ANGEL_CLIENT_CODE=your_angel_client_code
+ANGEL_PASSWORD=your_angel_pin
+ANGEL_TOTP_TOKEN=your_angel_totp_secret
 
 # Gemini AI Configuration
-GEMINI_API_KEY=REDACTED_GEMINI_API_KEY
+GEMINI_API_KEY=your_gemini_api_key
 
 # Application Configuration
 CORS_ORIGINS=https://your-frontend-domain.vercel.app,http://localhost:3000,http://localhost:5173
 PORT=10000
 LOG_LEVEL=INFO
 ```
+
+Add secrets only in the Render dashboard (or your secret manager). Never commit real credentials to the repository.
 
 ### Step 4: Deploy
 
