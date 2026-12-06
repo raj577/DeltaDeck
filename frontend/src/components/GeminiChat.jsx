@@ -121,15 +121,14 @@ User's question: "${question}"`
 
         try {
             // Call our backend API instead of Google directly (solves CORS issue)
-            console.log('🚀 Calling Render API:', 'https://option-spreads-api.onrender.com/api/gemini-chat')
-            const response = await fetch('https://option-spreads-api.onrender.com/api/gemini-chat', {
+            const response = await fetch('/api/gemini-chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ question: engineeredPrompt })
             })
 
             if (!response.ok) {
-                const errorData = await response.json()
+                const errorData = await response.json().catch(() => ({}))
                 throw new Error(errorData.detail || `API request failed with status ${response.status}`)
             }
 

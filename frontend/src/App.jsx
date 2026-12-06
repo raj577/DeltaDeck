@@ -1,20 +1,23 @@
-import React, { useState, useEffect, useRef } from 'react'
+'use client'
+
+import React, { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { apiService } from './services/apiService'
 import SpreadCards from './components/SpreadCards'
 import GeminiChat from './components/GeminiChat'
+import SymbolSearch from './components/SymbolSearch'
 
 function App() {
   const [currentPrices, setCurrentPrices] = useState(null)
   const [recommendations, setRecommendations] = useState([])
-  const [chartData, setChartData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [selectedSymbol, setSelectedSymbol] = useState('NIFTY')
   const [lastUpdated, setLastUpdated] = useState(null)
   const [wsConnected, setWsConnected] = useState(false)
-  const [wsError, setWsError] = useState(null)
-  const wsRef = useRef(null)
-  const reconnectTimeoutRef = useRef(null)
+  const [provider, setProvider] = useState(null)
+  const [recommendationError, setRecommendationError] = useState(null)
+  const [refreshCount, setRefreshCount] = useState(0)
 
   // Mobile chat states
   const [isMobile, setIsMobile] = useState(false)
@@ -25,7 +28,6 @@ function App() {
   useEffect(() => {
     const checkMobile = () => {
       const isMobileDevice = window.innerWidth < 1024 // lg breakpoint
-      console.log('Screen width:', window.innerWidth, 'isMobile:', isMobileDevice)
       setIsMobile(isMobileDevice)
     }
 
@@ -46,150 +48,112 @@ function App() {
     }
   }, [showChatBubble, isMobile])
 
-  // Fetch initial data and setup WebSocket
   useEffect(() => {
-    fetchInitialData()
-    connectWebSocket()
+    let timeout
+    let active = true
+    let controller
 
-    // Cleanup on unmount
+    async function fetchPrices() {
+      controller = new AbortController()
+      try {
+        const { prices, provider: source } = await apiService.fetchCurrentPrices(controller.signal)
+        if (!active) return
+        setCurrentPrices(prices)
+        setProvider(source)
+        setLastUpdated(new Date())
+        setError(null)
+      } catch (error) {
+        if (!active) return
+        setError(error.message)
+      } finally {
+        if (active) {
+          timeout = setTimeout(refreshWhenVisible, 30000)
+        }
+      }
+    }
+
+    function refreshWhenVisible() {
+      if (document.hidden) {
+        timeout = setTimeout(refreshWhenVisible, 30000)
+      } else {
+        fetchPrices()
+      }
+    }
+
+    fetchPrices()
     return () => {
-      if (wsRef.current) {
-        wsRef.current.close()
-      }
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current)
-      }
+      active = false
+      controller?.abort()
+      clearTimeout(timeout)
     }
-  }, [])
+  }, [refreshCount])
 
-  const fetchInitialData = async () => {
-    try {
-      setError(null)
-      console.log('Fetching initial data from backend...')
-
-      // Test basic connectivity first
-      console.log('Testing API connectivity...')
-      const response = await fetch('https://option-spreads-api.onrender.com/api/prices')
-      console.log('Response status:', response.status)
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-
-      const data = await response.json()
-      console.log('Initial price data:', data)
-
-      setCurrentPrices(data.prices)
-      setLastUpdated(new Date())
-
-      // Fetch recommendations for the selected symbol
-      await fetchRecommendations(selectedSymbol)
-
-      setLoading(false)
-      console.log('Initial data fetched successfully')
-
-    } catch (err) {
-      console.error('Error fetching initial data:', err)
-      console.error('Error details:', err.message)
-      setError(err.message || 'Failed to fetch initial data from backend server.')
-
-      // Set mock data for development when backend is not available
-      console.log('Setting mock data...')
-      setCurrentPrices({
-        NIFTY: { ltp: 25111.45 },
-        BANKNIFTY: { ltp: 56828.80 }
-      })
-      setLastUpdated(new Date())
-      setLoading(false)
-    }
-  }
-
-  const fetchRecommendations = async (symbol) => {
-    try {
-      console.log(`Fetching recommendations for ${symbol}...`)
-      const response = await fetch(`https://option-spreads-api.onrender.com/api/recommendations/${symbol}`)
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-
-      const recommendationsData = await response.json()
-      console.log('Recommendations fetched:', recommendationsData)
-      setRecommendations(recommendationsData)
-
-    } catch (err) {
-      console.error('Error fetching recommendations:', err)
-      setRecommendations([])
-    }
-  }
-
-  // WebSocket connection function
-  const connectWebSocket = () => {
-    try {
-      console.log('🔌 Connecting to WebSocket...')
-      const ws = new WebSocket('wss://option-spreads-api.onrender.com/ws')
-      wsRef.current = ws
-
-      ws.onopen = () => {
-        console.log('✅ WebSocket connected')
-        setWsConnected(true)
-        setWsError(null)
-      }
-
-      ws.onmessage = (event) => {
-        try {
-          const message = JSON.parse(event.data)
-          console.log('📡 Received WebSocket message:', message)
-
-          if (message.type === 'price_update' && message.data) {
-            setCurrentPrices(message.data)
-            setLastUpdated(new Date())
-            console.log('💰 Prices updated via WebSocket:', message.data)
-          }
-        } catch (error) {
-          console.error('❌ Error parsing WebSocket message:', error)
-        }
-      }
-
-      ws.onclose = (event) => {
-        console.log('🔌 WebSocket disconnected:', event.code, event.reason)
-        setWsConnected(false)
-
-        // Attempt to reconnect after 3 seconds
-        if (!event.wasClean) {
-          setWsError('Connection lost. Attempting to reconnect...')
-          reconnectTimeoutRef.current = setTimeout(() => {
-            console.log('🔄 Attempting to reconnect WebSocket...')
-            connectWebSocket()
-          }, 3000)
-        }
-      }
-
-      ws.onerror = (error) => {
-        console.error('❌ WebSocket error:', error)
-        setWsError('WebSocket connection error')
-        setWsConnected(false)
-      }
-
-    } catch (error) {
-      console.error('❌ Failed to create WebSocket connection:', error)
-      setWsError('Failed to connect to real-time feed')
-    }
-  }
-
-
-
-  const handleSymbolChange = async (symbol) => {
-    setSelectedSymbol(symbol)
+  useEffect(() => {
+    const controller = new AbortController()
     setLoading(true)
+    setRecommendations([])
+    setRecommendationError(null)
 
-    // Fetch recommendations for the new symbol
-    await fetchRecommendations(symbol)
-    setLoading(false)
-  }
+    apiService.fetchQuickRecommendations(selectedSymbol, controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted) setRecommendations(data)
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setRecommendationError(error.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
 
-  const handleRefresh = () => {
-    fetchInitialData()
+    return () => controller.abort()
+  }, [selectedSymbol, refreshCount])
+
+  useEffect(() => {
+    if (provider !== 'angel') return
+    let socket
+    let reconnect
+    let active = true
+
+    function connect() {
+      const url = new URL('/ws', window.location.href)
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      socket = new WebSocket(url)
+      socket.onmessage = ({ data }) => {
+        if (!active) return
+        try {
+          const message = JSON.parse(data)
+          if (message.type === 'price_update' && message.data) {
+            setCurrentPrices(prices => ({ ...prices, ...message.data }))
+            setLastUpdated(new Date())
+            setWsConnected(true)
+          }
+        } catch {
+          // The server can also send plain-text acknowledgements.
+        }
+      }
+      socket.onclose = () => {
+        if (!active) return
+        setWsConnected(false)
+        reconnect = setTimeout(connect, 5000)
+      }
+    }
+
+    connect()
+    return () => {
+      active = false
+      clearTimeout(reconnect)
+      socket.close()
+    }
+  }, [provider])
+
+  const handleRefresh = () => setRefreshCount(count => count + 1)
+
+  const handleSymbolChange = symbol => {
+    if (symbol === selectedSymbol) return
+    setLoading(true)
+    setRecommendations([])
+    setRecommendationError(null)
+    setSelectedSymbol(symbol)
   }
 
   const formatPrice = (price) => {
@@ -201,23 +165,12 @@ function App() {
     }).format(price)
   }
 
-  if (loading && !currentPrices) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading market data...</p>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
       {/* Header */}
       <header className="bg-white/80 backdrop-blur-md shadow-lg border-b border-white/20 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-4">
+          <div className="flex flex-wrap justify-between items-center gap-4 py-4">
             <div className="flex items-center space-x-4">
               <div className="h-12 w-12 bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
                 <span className="text-white font-bold text-xl">📊</span>
@@ -232,18 +185,11 @@ function App() {
               </div>
             </div>
 
-            <div className="flex items-center space-x-4">
-              <div className="flex items-center space-x-3 bg-white/60 rounded-lg px-3 py-2 backdrop-blur-sm">
-                <label className="text-sm font-semibold text-gray-700">Symbol:</label>
-                <select
-                  value={selectedSymbol}
-                  onChange={(e) => handleSymbolChange(e.target.value)}
-                  className="px-3 py-2 border-0 bg-white/80 rounded-lg text-sm font-semibold text-gray-900 focus:ring-2 focus:ring-blue-500 shadow-sm"
-                >
-                  <option value="NIFTY">NIFTY</option>
-                  <option value="BANKNIFTY">BANKNIFTY</option>
-                </select>
-              </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/pairs-simulator" className="rounded-lg px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">
+                Pairs simulator
+              </Link>
+              <SymbolSearch selectedSymbol={selectedSymbol} onSelect={handleSymbolChange} />
 
               <button
                 onClick={handleRefresh}
@@ -257,13 +203,13 @@ function App() {
               <div className="flex items-center space-x-2 bg-white/60 rounded-lg px-3 py-2 backdrop-blur-sm">
                 <div className={`w-3 h-3 rounded-full ${wsConnected ? 'bg-green-500 animate-pulse' : 'bg-red-500'} shadow-sm`}></div>
                 <span className={`text-xs font-semibold ${wsConnected ? 'text-green-700' : 'text-red-700'}`}>
-                  {wsConnected ? 'Live' : 'Offline'}
+                  {wsConnected ? 'Live' : error ? 'Offline' : currentPrices ? 'Quotes' : 'Connecting'}
                 </span>
               </div>
 
               <div className="text-xs text-gray-600 bg-white/60 rounded-lg px-3 py-2 backdrop-blur-sm">
                 <div className="font-medium">Last updated:</div>
-                <div className="font-semibold">{lastUpdated?.toLocaleTimeString()}</div>
+                <div className="font-semibold">{lastUpdated?.toLocaleTimeString() || '—'}</div>
               </div>
             </div>
           </div>
@@ -297,15 +243,18 @@ function App() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Error Message */}
-        {error && (
+        {(error || recommendationError) && (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
             <div className="flex items-start">
               <span className="text-red-400 mr-3">⚠️</span>
               <div className="flex-1">
                 <h3 className="text-sm font-medium text-red-800">
-                  Error Loading Data
+                  Market data unavailable
                 </h3>
-                <p className="text-sm text-red-700 mt-1">{error}</p>
+                <p className="text-sm text-red-700 mt-1">{error || recommendationError}</p>
+                {error && recommendationError && recommendationError !== error && (
+                  <p className="text-sm text-red-700 mt-1">Spreads: {recommendationError}</p>
+                )}
                 <button
                   onClick={handleRefresh}
                   className="mt-3 flex items-center space-x-2 text-sm text-red-800 hover:text-red-900 font-medium"
@@ -343,11 +292,11 @@ function App() {
                 <div className="text-right">
                   <div className={`text-3xl font-bold mb-1 ${selectedSymbol === 'NIFTY' ? 'text-blue-900' : 'text-gray-900'
                     }`}>
-                    {formatPrice(currentPrices?.NIFTY?.ltp || 0)}
+                    {currentPrices.NIFTY ? formatPrice(currentPrices.NIFTY.ltp) : '—'}
                   </div>
                   <div className="flex items-center justify-end space-x-1 text-sm">
                     <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                    <span className="text-green-700 font-semibold">Live</span>
+                    <span className="text-gray-700 font-semibold">{error ? 'Last received' : 'Latest quote'}</span>
                   </div>
                 </div>
               </div>
@@ -375,11 +324,11 @@ function App() {
                 <div className="text-right">
                   <div className={`text-3xl font-bold mb-1 ${selectedSymbol === 'BANKNIFTY' ? 'text-purple-900' : 'text-gray-900'
                     }`}>
-                    {formatPrice(currentPrices?.BANKNIFTY?.ltp || 0)}
+                    {currentPrices.BANKNIFTY ? formatPrice(currentPrices.BANKNIFTY.ltp) : '—'}
                   </div>
                   <div className="flex items-center justify-end space-x-1 text-sm">
                     <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                    <span className="text-green-700 font-semibold">Live</span>
+                    <span className="text-gray-700 font-semibold">{error ? 'Last received' : 'Latest quote'}</span>
                   </div>
                 </div>
               </div>
@@ -395,6 +344,7 @@ function App() {
               recommendations={recommendations}
               symbol={selectedSymbol}
               loading={loading}
+              unavailable={Boolean(recommendationError)}
               onRefresh={handleRefresh}
             />
           </div>
@@ -411,7 +361,7 @@ function App() {
 
 
       {/* Mobile Floating Chat Button - Always show for testing */}
-      {(isMobile || window.innerWidth < 1024) && (
+      {isMobile && (
         <>
           {/* Chat Bubble */}
           {showChatBubble && (

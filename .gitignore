@@ -188,3 +188,9 @@ celerybeat.pid
 
 # Batch files (optional - you might want to keep these)
 # *.bat
+# SQLite WAL/SHM sidecar files
+*.sqlite3-shm
+*.sqlite3-wal
+*.sqlite3-journal
+*.db-shm
+*.db-wal

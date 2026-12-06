@@ -89,8 +89,7 @@ CORS_ORIGINS=https://your-frontend-domain.com
 
 ### Frontend (.env)
 ```bash
-VITE_API_BASE_URL=https://your-backend-domain.com
-VITE_WS_URL=wss://your-backend-domain.com/ws
+BACKEND_URL=https://your-backend-domain.com
 ```
 
 ## Files That Will Be Uploaded

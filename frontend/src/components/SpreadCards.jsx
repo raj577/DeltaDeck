@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React from 'react'
 import { 
   ArrowTrendingUpIcon, 
   ArrowTrendingDownIcon,
@@ -7,24 +7,7 @@ import {
   ScaleIcon
 } from '@heroicons/react/24/outline'
 
-const SpreadCards = ({ recommendations, symbol, loading, onRefresh }) => {
-  const [animatedRecommendations, setAnimatedRecommendations] = useState([])
-  const [isAnimating, setIsAnimating] = useState(false)
-
-  // Handle recommendations update with animation
-  useEffect(() => {
-    if (recommendations && recommendations.length > 0) {
-      setIsAnimating(true)
-      
-      // Fade out existing cards
-      setTimeout(() => {
-        setAnimatedRecommendations(recommendations)
-        setIsAnimating(false)
-      }, 300)
-    } else {
-      setAnimatedRecommendations([])
-    }
-  }, [recommendations])
+const SpreadCards = ({ recommendations, symbol, loading, unavailable = false, onRefresh }) => {
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
@@ -86,15 +69,13 @@ const SpreadCards = ({ recommendations, symbol, loading, onRefresh }) => {
     )
   }
 
-  if (!animatedRecommendations || animatedRecommendations.length === 0) {
+  if (!recommendations?.length) {
     return (
       <div className="text-center py-12">
         <ChartBarIcon className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-        <h3 className="text-lg font-medium text-gray-900 mb-2">
-          No Spread Recommendations
-        </h3>
+        <h2 className="text-lg font-medium text-gray-900 mb-2">{symbol} Spread Recommendations</h2>
         <p className="text-gray-500 mb-6">
-          No profitable spreads found for {symbol} with current market conditions.
+          {unavailable ? 'Recommendations are unavailable.' : 'No spreads met the delta and pricing criteria.'}
         </p>
         <button
           onClick={onRefresh}
@@ -116,7 +97,7 @@ const SpreadCards = ({ recommendations, symbol, loading, onRefresh }) => {
           </h2>
           <div className="flex items-center space-x-4 mt-2">
             <p className="text-sm text-gray-600 font-medium">
-              {animatedRecommendations.length} opportunities found
+              {recommendations.length} opportunities found
             </p>
             <div className="flex items-center space-x-2">
               <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
@@ -136,8 +117,8 @@ const SpreadCards = ({ recommendations, symbol, loading, onRefresh }) => {
       </div>
 
       {/* Spread Cards */}
-      <div className={`grid gap-6 transition-opacity duration-300 ${isAnimating ? 'opacity-0' : 'opacity-100'}`}>
-        {animatedRecommendations.map((spread, index) => {
+      <div className="grid gap-6">
+        {recommendations.map((spread, index) => {
           // Debug: Log the spread data structure
           console.log('Spread data:', spread)
           return (
@@ -146,7 +127,7 @@ const SpreadCards = ({ recommendations, symbol, loading, onRefresh }) => {
             className={`bg-gradient-to-br ${getSpreadTypeColor(spread.type)} rounded-2xl shadow-xl border-2 p-8 transform transition-all duration-500 hover:scale-105 hover:shadow-2xl backdrop-blur-sm`}
             style={{
               animationDelay: `${index * 150}ms`,
-              animation: isAnimating ? 'none' : 'fadeInUp 0.8s ease-out forwards'
+              animation: 'fadeInUp 0.8s ease-out forwards'
             }}
           >
             {/* Card Header */}
@@ -234,21 +215,5 @@ const SpreadCards = ({ recommendations, symbol, loading, onRefresh }) => {
     </div>
   )
 }
-
-// Add CSS animation keyframes
-const style = document.createElement('style')
-style.textContent = `
-  @keyframes fadeInUp {
-    from {
-      opacity: 0;
-      transform: translateY(30px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-`
-document.head.appendChild(style)
 
 export default SpreadCards

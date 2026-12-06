@@ -45,3 +45,13 @@ body {
 .loading-spinner {
   @apply animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600;
 }
+@keyframes fadeInUp {
+    from {
+      opacity: 0;
+      transform: translateY(30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }

@@ -6,7 +6,7 @@ Thank you for your interest in contributing to the Option Spreads Analyzer! This
 
 ### Prerequisites
 - Python 3.9+
-- Node.js 16+
+- Node.js 22 LTS or newer
 - Git
 - Angel One Demat Account (for testing)
 

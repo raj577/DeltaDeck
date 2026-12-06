@@ -65,10 +65,10 @@ class SpreadAnalyzer:
     """Main analysis engine for option spreads"""
     
     def __init__(self):
-        # Lot sizes for different symbols
+        # NSE/FAOP/70616 lot sizes for current index contracts
         self.lot_sizes = {
-            "NIFTY": 75,
-            "BANKNIFTY": 35
+            "NIFTY": 65,
+            "BANKNIFTY": 30
         }
         
         # Delta difference range for spreads
@@ -135,7 +135,15 @@ class SpreadAnalyzer:
                     
                     # Calculate spread metrics
                     strike_diff = sell_call.strike - buy_call.strike
-                    net_premium = 50.0  # Estimated net debit (would need LTP data)
+                    buy_premium = buy_call.premium
+                    sell_premium = sell_call.premium
+                    if buy_premium > 0 and sell_premium > 0:
+                        net_premium = buy_premium - sell_premium
+                        if not 0 < net_premium < strike_diff:
+                            continue
+                    else:
+                        net_premium = buy_premium = 50.0
+                        sell_premium = 30.0
                     
                     max_profit = (strike_diff - net_premium) * lot_size
                     max_loss = net_premium * lot_size
@@ -151,11 +159,11 @@ class SpreadAnalyzer:
                         expiry=buy_call.expiry,
                         
                         buy_strike=buy_call.strike,
-                        buy_premium=net_premium,  # Estimated
+                        buy_premium=buy_premium,
                         buy_delta=buy_call.delta,
                         
                         sell_strike=sell_call.strike,
-                        sell_premium=net_premium * 0.6,  # Estimated
+                        sell_premium=sell_premium,
                         sell_delta=sell_call.delta,
                         
                         delta_difference=delta_diff,
@@ -203,7 +211,15 @@ class SpreadAnalyzer:
                     
                     # Calculate spread metrics
                     strike_diff = buy_put.strike - sell_put.strike
-                    net_premium = 50.0  # Estimated net debit
+                    buy_premium = buy_put.premium
+                    sell_premium = sell_put.premium
+                    if buy_premium > 0 and sell_premium > 0:
+                        net_premium = buy_premium - sell_premium
+                        if not 0 < net_premium < strike_diff:
+                            continue
+                    else:
+                        net_premium = buy_premium = 50.0
+                        sell_premium = 30.0
                     
                     max_profit = (strike_diff - net_premium) * lot_size
                     max_loss = net_premium * lot_size
@@ -219,11 +235,11 @@ class SpreadAnalyzer:
                         expiry=buy_put.expiry,
                         
                         buy_strike=buy_put.strike,
-                        buy_premium=net_premium,
+                        buy_premium=buy_premium,
                         buy_delta=buy_put.delta,
                         
                         sell_strike=sell_put.strike,
-                        sell_premium=net_premium * 0.6,
+                        sell_premium=sell_premium,
                         sell_delta=sell_put.delta,
                         
                         delta_difference=delta_diff,
@@ -250,6 +266,10 @@ class SpreadAnalyzer:
         
         # Parse Angel One data
         options = self.parse_angel_option_data(angel_data, symbol)
+        return self.analyze_options(options, symbol, current_price)
+
+    def analyze_options(self, options: List[OptionContract], symbol: str, current_price: float) -> List[SpreadRecommendation]:
+        """Analyze normalized options from a single underlying and expiry."""
         
         if not options:
             logger.warning(f"No valid options data for {symbol}")

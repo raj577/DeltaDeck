@@ -2,48 +2,22 @@ import axios from 'axios'
 
 // Create axios instance with base configuration
 const api = axios.create({
-  baseURL: 'https://option-spreads-api.onrender.com',
   timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
 })
 
-// Request interceptor for logging
-api.interceptors.request.use(
-  (config) => {
-    console.log(`API Request: ${config.method?.toUpperCase()} ${config.url}`)
-    return config
-  },
-  (error) => {
-    console.error('API Request Error:', error)
-    return Promise.reject(error)
+api.interceptors.response.use(undefined, error => {
+  if (axios.isCancel(error)) throw error
+  const { status, data } = error.response || {}
+  const detail = data?.detail || data?.message
+  if (typeof detail === 'string') throw new Error(detail)
+  if (!status || status === 502 || status === 504) {
+    throw new Error('Market API is unreachable. Check that the FastAPI backend is running.')
   }
-)
-
-// Response interceptor for error handling
-api.interceptors.response.use(
-  (response) => {
-    console.log(`API Response: ${response.status} ${response.config.url}`)
-    return response
-  },
-  (error) => {
-    console.error('API Response Error:', error.response?.data || error.message)
-
-    // Handle different error types
-    if (error.response) {
-      // Server responded with error status
-      const { status, data } = error.response
-      throw new Error(data.message || data.detail || `Server error: ${status}`)
-    } else if (error.request) {
-      // Request was made but no response received
-      throw new Error('Network error: Unable to connect to server')
-    } else {
-      // Something else happened
-      throw new Error(error.message || 'Unknown error occurred')
-    }
-  }
-)
+  throw new Error(`Market API returned HTTP ${status}.`)
+})
 
 // Retry logic for failed requests
 const retryRequest = async (requestFn, maxRetries = 3, delay = 1000) => {
@@ -75,11 +49,9 @@ export const apiService = {
   },
 
   // Current prices
-  async fetchCurrentPrices() {
-    return retryRequest(async () => {
-      const response = await api.get('/api/prices')
-      return response.data
-    })
+  async fetchCurrentPrices(signal) {
+    const response = await api.get('/api/prices', { signal })
+    return response.data
   },
 
   // Spread recommendations
@@ -94,9 +66,9 @@ export const apiService = {
   },
 
   // Quick recommendations (GET endpoint)
-  async fetchQuickRecommendations(symbol = 'NIFTY') {
+  async fetchQuickRecommendations(symbol = 'NIFTY', signal) {
     return retryRequest(async () => {
-      const response = await api.get(`/api/recommendations/${symbol.toUpperCase()}`)
+      const response = await api.get(`/api/recommendations/${symbol.toUpperCase()}`, { signal })
       return response.data
     })
   },
